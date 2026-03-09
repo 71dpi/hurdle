@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>HURDLE</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: #0a0a0f;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+  }
+
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    font-family: 'Press Start 2P', monospace;
+  }
+
+  #scaler {
+    transform-origin: top center;
+    display: flex;
+    justify-content: center;
+  }
+
+  #app {
+    position: relative;
+    width: 600px;
+    background: #0a0a0f;
+  }
+
+  #app::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.12) 2px, rgba(0,0,0,0.12) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  canvas { display: block; image-rendering: pixelated; }
+
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.25s;
+  }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  /* START */
+  #startScreen { background: #0a0a0f; gap: 0; }
+
+  .title-wrap { text-align: center; margin-bottom: 22px; }
+  .title-eyebrow { font-size: 8px; color: #4ade80; letter-spacing: 5px; margin-bottom: 10px; opacity: 0.8; }
+  .title-main {
+    font-size: 52px; color: #facc15; line-height: 1;
+    text-shadow: 4px 4px 0 #b45309, 8px 8px 0 #92400e, 0 0 40px rgba(250,204,21,0.4);
+    letter-spacing: -2px;
+  }
+
+  .track-preview {
+    width: 560px; height: 180px;
+    position: relative; margin-bottom: 22px;
+    overflow: hidden; border-radius: 4px; border: 2px solid #1f2937;
+  }
+  .preview-lane { position: absolute; left: 0; right: 0; height: 45px; }
+  .preview-lane:nth-child(1) { top: 0;    background: #111827; }
+  .preview-lane:nth-child(2) { top: 45px; background: #0f172a; }
+  .preview-lane:nth-child(3) { top: 90px; background: #111827; }
+  .preview-lane:nth-child(4) { top:135px; background: #0f172a; }
+  .lane-line { position: absolute; left: 0; right: 0; height: 2px; background: rgba(255,255,255,0.06); }
+  .preview-emoji {
+    position: absolute; font-size: 26px; left: 36px;
+    animation: previewBounce 0.4s infinite alternate ease-in-out;
+    filter: drop-shadow(0 0 8px rgba(250,204,21,0.5));
+  }
+  @keyframes previewBounce { from { transform: translateY(0); } to { transform: translateY(-4px); } }
+  .preview-emoji:nth-child(1) { top: 9px;   animation-delay: 0s; }
+  .preview-emoji:nth-child(2) { top: 54px;  animation-delay: 0.1s; }
+  .preview-emoji:nth-child(3) { top: 99px;  animation-delay: 0.2s; }
+  .preview-emoji:nth-child(4) { top: 144px; animation-delay: 0.3s; }
+  .preview-hurdle { position: absolute; width: 10px; background: #ef4444; border-radius: 2px; box-shadow: 0 0 8px rgba(239,68,68,0.6); }
+
+  .start-btn {
+    background: #facc15; color: #0a0a0f; border: none;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 13px; padding: 14px 36px; cursor: pointer; letter-spacing: 2px;
+    box-shadow: 4px 4px 0 #92400e, 0 0 20px rgba(250,204,21,0.3);
+    transition: transform 0.1s, box-shadow 0.1s; margin-bottom: 22px;
+  }
+  .start-btn:hover  { transform: translate(-2px,-2px); box-shadow: 6px 6px 0 #92400e; }
+  .start-btn:active { transform: translate(2px,2px);   box-shadow: 2px 2px 0 #92400e; }
+
+  .icon-bar { display: flex; gap: 12px; align-items: center; }
+  .icon-btn {
+    width: 48px; height: 48px; border-radius: 10px;
+    background: #111827; border: 1.5px solid #1f2937;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; text-decoration: none; color: #9ca3af; transition: all 0.15s;
+  }
+  .icon-btn:hover { background: #1f2937; border-color: #374151; color: #e5e7eb; transform: translateY(-2px); }
+  .icon-btn-71 { font-family: 'Inter', sans-serif; font-size: 15px; font-weight: 900; color: #6b7280; letter-spacing: -0.5px; }
+  .icon-btn:hover .icon-btn-71 { color: #d1d5db; }
+  .icon-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* GAME */
+  #gameScreen { background: #0a0a0f; flex-direction: column; justify-content: flex-start; padding: 0; }
+  #gameCanvas { width: 600px; flex-shrink: 0; }
+
+  .hud {
+    width: 600px; height: 52px;
+    background: #0d0d14; border-top: 2px solid #1f2937;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+    flex-shrink: 0;
+  }
+  .hud-label { font-size: 7px; color: #4b5563; letter-spacing: 2px; margin-bottom: 3px; }
+  .hud-name  { font-size: 10px; color: #facc15; }
+  .hud-place { text-align: center; }
+  .place-num    { font-size: 20px; color: #4ade80; line-height: 1; }
+  .place-suffix { font-size: 8px;  color: #4ade80; vertical-align: super; }
+
+  .controls {
+    width: 600px; min-height: 110px;
+    background: #080810; border-top: 2px solid #1f2937;
+    display: flex; align-items: center; justify-content: center;
+    gap: 16px; padding: 12px 16px; flex-shrink: 0;
+  }
+
+  .ctrl-btn {
+    flex: 1; height: 80px; border: none;
+    font-family: 'Press Start 2P', monospace; font-size: 12px; letter-spacing: 2px;
+    cursor: pointer; border-radius: 8px; transition: transform 0.05s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ctrl-btn:active, .ctrl-btn.pressed { transform: translateY(4px); }
+
+  #runBtn  { background: #4ade80; color: #052e16; box-shadow: 0 5px 0 #166534, 0 0 20px rgba(74,222,128,0.2); }
+  #runBtn:active, #runBtn.pressed { box-shadow: 0 0 0 #166534; }
+  #jumpBtn { background: #facc15; color: #422006; box-shadow: 0 5px 0 #92400e, 0 0 20px rgba(250,204,21,0.2); }
+  #jumpBtn:active, #jumpBtn.pressed { box-shadow: 0 0 0 #92400e; }
+
+  /* FINISH */
+  #finishScreen { background: rgba(10,10,15,0.97); gap: 12px; }
+  .finish-title    { font-size: 9px; color: #6b7280; letter-spacing: 4px; margin-bottom: -4px; }
+  .finish-emoji    { font-size: 56px; line-height: 1; filter: drop-shadow(0 0 20px rgba(250,204,21,0.6)); animation: fp 0.8s ease-in-out infinite alternate; }
+  @keyframes fp { from { transform: scale(1); } to { transform: scale(1.08); } }
+  .finish-headline { font-size: 18px; color: #facc15; text-shadow: 2px 2px 0 #92400e; text-align: center; line-height: 1.5; }
+  .finish-place    { font-size: 10px; color: #9ca3af; }
+  .finish-place span { color: #4ade80; }
+  .results-list    { background: #0d0d14; border: 1.5px solid #1f2937; border-radius: 8px; padding: 10px 18px; width: 300px; }
+  .result-row      { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 9px; color: #6b7280; border-bottom: 1px solid #111827; }
+  .result-row:last-child { border-bottom: none; }
+  .result-pos    { color: #374151; width: 18px; }
+  .result-emoji  { font-size: 18px; }
+  .result-name   { flex: 1; color: #9ca3af; }
+  .result-player { color: #facc15; }
+  .result-gold   { color: #facc15; }
+  .result-silver { color: #d1d5db; }
+  .result-bronze { color: #cd7c2f; }
+  .play-again-btn {
+    background: transparent; color: #4ade80; border: 2px solid #4ade80;
+    font-family: 'Press Start 2P', monospace; font-size: 10px; padding: 12px 24px;
+    cursor: pointer; letter-spacing: 2px; transition: all 0.15s;
+  }
+  .play-again-btn:hover { background: #4ade80; color: #052e16; }
+</style>
+</head>
+<body>
+<div id="scaler">
+<div id="app">
+
+  <!-- START SCREEN -->
+  <div id="startScreen" class="screen">
+    <div class="title-wrap">
+      <div class="title-eyebrow">🏟 Track &amp; Field</div>
+      <div class="title-main">HURDLE</div>
+    </div>
+    <div class="track-preview">
+      <div class="preview-lane"></div><div class="preview-lane"></div>
+      <div class="preview-lane"></div><div class="preview-lane"></div>
+      <div class="lane-line" style="top:45px"></div>
+      <div class="lane-line" style="top:90px"></div>
+      <div class="lane-line" style="top:135px"></div>
+      <span class="preview-emoji" id="pe0">🐸</span>
+      <span class="preview-emoji" id="pe1">🦊</span>
+      <span class="preview-emoji" id="pe2">🐻</span>
+      <span class="preview-emoji" id="pe3">🦁</span>
+      <div class="preview-hurdle" style="left:180px;top:16px;height:20px"></div>
+      <div class="preview-hurdle" style="left:180px;top:61px;height:20px"></div>
+      <div class="preview-hurdle" style="left:180px;top:106px;height:20px"></div>
+      <div class="preview-hurdle" style="left:180px;top:151px;height:20px"></div>
+      <div class="preview-hurdle" style="left:330px;top:16px;height:20px"></div>
+      <div class="preview-hurdle" style="left:330px;top:61px;height:20px"></div>
+      <div class="preview-hurdle" style="left:330px;top:106px;height:20px"></div>
+      <div class="preview-hurdle" style="left:330px;top:151px;height:20px"></div>
+      <div class="preview-hurdle" style="left:478px;top:16px;height:20px"></div>
+      <div class="preview-hurdle" style="left:478px;top:61px;height:20px"></div>
+      <div class="preview-hurdle" style="left:478px;top:106px;height:20px"></div>
+      <div class="preview-hurdle" style="left:478px;top:151px;height:20px"></div>
+    </div>
+    <button class="start-btn" id="startBtn">▶ START RACE</button>
+    <div class="icon-bar">
+      <a class="icon-btn" href="https://71dpi.github.io/gaems/vol1/" target="_blank">
+        <span class="icon-btn-71">71</span>
+      </a>
+      <a class="icon-btn" href="https://71dpi.github.io/gaems/vol1/#hurdle" target="_blank">
+        <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+      </a>
+      <a class="icon-btn" href="https://www.ko-fi.com/71dpi" target="_blank">
+        <svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+      </a>
+    </div>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="gameScreen" class="screen hidden">
+    <canvas id="gameCanvas" width="600" height="280"></canvas>
+    <div class="hud">
+      <div><div class="hud-label">RACER</div><div class="hud-name" id="hudName">🐸 YOU</div></div>
+      <div class="hud-place">
+        <div class="hud-label" style="text-align:center">PLACE</div>
+        <div><span class="place-num" id="hudPlace">1</span><span class="place-suffix" id="hudSuffix">ST</span></div>
+      </div>
+      <div style="text-align:right">
+        <div class="hud-label" style="text-align:right">PROGRESS</div>
+        <div id="hudProgress" style="font-size:10px;color:#6b7280">0%</div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="ctrl-btn" id="runBtn">RUN</button>
+      <button class="ctrl-btn" id="jumpBtn">JUMP</button>
+    </div>
+  </div>
+
+  <!-- FINISH SCREEN -->
+  <div id="finishScreen" class="screen hidden">
+    <div class="finish-title">RACE OVER</div>
+    <div class="finish-emoji" id="finishEmoji">🏆</div>
+    <div class="finish-headline" id="finishHeadline">YOU WIN!</div>
+    <div class="finish-place" id="finishPlace">1<span>st</span> Place</div>
+    <div class="results-list" id="resultsList"></div>
+    <button class="play-again-btn" id="playAgainBtn">▶ RACE AGAIN</button>
+    <div class="icon-bar" style="margin-top:8px">
+      <a class="icon-btn" href="https://71dpi.github.io/gaems/vol1/" target="_blank">
+        <span class="icon-btn-71">71</span>
+      </a>
+      <a class="icon-btn" href="https://71dpi.github.io/gaems/vol1/#hurdle" target="_blank">
+        <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+      </a>
+      <a class="icon-btn" href="https://www.ko-fi.com/71dpi" target="_blank">
+        <svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+      </a>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<script>
+// ─── CONSTANTS ────────────────────────────────────────────────────────────────
+const APP_W        = 600;
+const NUM_LANES    = 4;
+const TRACK_LENGTH = 3800;
+const HURDLE_COUNT = 8;
+const FINISH_X     = TRACK_LENGTH - 200;
+const HURDLE_W     = 12;
+const HURDLE_H     = 30;
+const HURDLE_GAP   = (FINISH_X - 300) / HURDLE_COUNT;
+
+// Speeds — tighter AI band, player a hair under ceiling
+const PLAYER_MAX   = 2.9;
+const AI_MIN       = 2.65;
+const AI_MAX       = 3.1;
+const ACCEL        = 0.11;
+const FRICTION     = 0.88;
+const HIT_PENALTY  = 0.45;
+const JUMP_DUR     = 520;
+const JUMP_H       = 40;
+
+// ─── DYNAMIC DIMENSIONS (set by scaleApp) ────────────────────────────────────
+let CANVAS_H = 280;
+let LANE_H   = CANVAS_H / NUM_LANES;
+
+// ─── SCALE TO FIT VIEWPORT ───────────────────────────────────────────────────
+function scaleApp() {
+  const scaler = document.getElementById('scaler');
+  const app    = document.getElementById('app');
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  const scale = Math.min(1, vw / APP_W);
+  scaler.style.transform = `scale(${scale})`;
+
+  // Total logical height of the app after scaling to fit
+  const totalH = Math.floor(vh / scale);
+  app.style.height = totalH + 'px';
+
+  document.querySelectorAll('.screen').forEach(s => s.style.height = totalH + 'px');
+
+  // Canvas = total minus hud (52) and controls (floor 22% or min 110)
+  const HUD_H  = 52;
+  const CTRL_H = Math.max(110, Math.floor(totalH * 0.22));
+  CANVAS_H     = totalH - HUD_H - CTRL_H;
+  LANE_H       = CANVAS_H / NUM_LANES;
+
+  const cvs = document.getElementById('gameCanvas');
+  cvs.height = CANVAS_H;
+  cvs.style.height = CANVAS_H + 'px';
+
+  const ctrl = document.querySelector('.controls');
+  ctrl.style.height    = CTRL_H + 'px';
+  ctrl.style.minHeight = CTRL_H + 'px';
+  document.querySelectorAll('.ctrl-btn').forEach(b => {
+    b.style.height = Math.min(90, CTRL_H - 24) + 'px';
+  });
+}
+
+window.addEventListener('resize', scaleApp);
+
+// ─── EMOJI POOL ───────────────────────────────────────────────────────────────
+const CREATURES = ['🐸','🦊','🐼','🦁','🐯','🦝','🐧','🦄','🐨','🐙','🦖','🐻','🐮','🐷','🦋','🦈','🐬','🐺','🦅','🦘'];
+function pickRandom(arr, n) { return [...arr].sort(() => Math.random() - 0.5).slice(0, n); }
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let racers = [], playerIdx = 0, finishOrder = [];
+let gameRunning = false, lastTime = 0, cameraX = 0;
+let runPressed = false, jumpQueued = false, animId = null;
+let _hurdles = [];
+
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+
+// ─── HURDLES ──────────────────────────────────────────────────────────────────
+function buildHurdles() {
+  const h = [];
+  for (let i = 0; i < HURDLE_COUNT; i++)
+    h.push({ x: 300 + i * HURDLE_GAP + (Math.random() * 20 - 10) });
+  return h;
+}
+
+// ─── RACE INIT ────────────────────────────────────────────────────────────────
+function initRace() {
+  const emojis = pickRandom(CREATURES, NUM_LANES);
+  racers = emojis.map((emoji, i) => ({
+    emoji, lane: i, x: 60, vx: 0,
+    jumping: false, jumpStart: 0, jumpY: 0,
+    finished: false, finishTime: 0, hitFlash: 0,
+    aiSpeed: AI_MIN + Math.random() * (AI_MAX - AI_MIN),
+    aiJumpThreshold: 80 + Math.random() * 40,
+  }));
+  playerIdx = 0; finishOrder = []; cameraX = 0;
+  runPressed = false; jumpQueued = false;
+  document.getElementById('hudName').textContent = racers[0].emoji + ' YOU';
+  updateHud();
+}
+
+function startRace() {
+  _hurdles = buildHurdles();
+  initRace();
+  gameRunning = true;
+  lastTime = performance.now();
+  animId = requestAnimationFrame(gameLoop);
+}
+
+// ─── HELPERS ──────────────────────────────────────────────────────────────────
+function suffix(n) { return ['ST','ND','RD'][n-1] || 'TH'; }
+
+function updateHud() {
+  const p = racers[playerIdx];
+  document.getElementById('hudProgress').textContent =
+    Math.min(100, Math.floor(p.x / FINISH_X * 100)) + '%';
+  const place = racers.filter(r => r !== p && r.x > p.x).length + 1;
+  document.getElementById('hudPlace').textContent  = place;
+  document.getElementById('hudSuffix').textContent = suffix(place);
+}
+
+function nearestHurdleAhead(x) {
+  for (let h of _hurdles) if (h.x > x - 10) return h;
+  return null;
+}
+
+function doJump(r, now) { if (!r.jumping) { r.jumping = true; r.jumpStart = now; } }
+
+function checkHurdles(r, now) {
+  for (let h of _hurdles) {
+    if (r.x + 8 > h.x - HURDLE_W/2 && r.x - 8 < h.x + HURDLE_W/2) {
+      if (!r.jumping || r.jumpY < HURDLE_H * 0.3) {
+        r.vx *= HIT_PENALTY; r.hitFlash = now;
+      }
+    }
+  }
+}
+
+// ─── GAME LOOP ────────────────────────────────────────────────────────────────
+function gameLoop(ts) {
+  const dt = Math.min(ts - lastTime, 50);
+  lastTime = ts;
+  update(dt, ts);
+  draw(ts);
+  if (gameRunning) animId = requestAnimationFrame(gameLoop);
+}
+
+function update(dt, now) {
+  const player = racers[playerIdx];
+
+  // Player
+  if (runPressed && !player.finished)
+    player.vx = Math.min(PLAYER_MAX, player.vx + ACCEL);
+  else { player.vx *= FRICTION; if (player.vx < 0.01) player.vx = 0; }
+
+  if (jumpQueued && !player.finished) { doJump(player, now); jumpQueued = false; }
+
+  // AI — tight speed band with gentle oscillation
+  for (let i = 1; i < racers.length; i++) {
+    const r = racers[i];
+    if (r.finished) continue;
+    const target = r.aiSpeed * (0.94 + Math.sin(now * 0.001 + i) * 0.06);
+    r.vx += (target - r.vx) * 0.05;
+    const h = nearestHurdleAhead(r.x);
+    if (h && h.x - r.x < r.aiJumpThreshold && !r.jumping) doJump(r, now);
+  }
+
+  // All racers
+  for (let r of racers) {
+    if (r.finished) continue;
+    r.x += r.vx * (dt / 16);
+    if (r.jumping) {
+      const p = (now - r.jumpStart) / JUMP_DUR;
+      if (p >= 1) { r.jumping = false; r.jumpY = 0; }
+      else r.jumpY = Math.sin(p * Math.PI) * JUMP_H;
+    } else { r.jumpY = 0; }
+    checkHurdles(r, now);
+    if (r.x >= FINISH_X && !r.finished) {
+      r.finished = true; r.finishTime = now; finishOrder.push(r);
+    }
+  }
+
+  cameraX += (player.x - 100 - cameraX) * 0.12;
+  cameraX = Math.max(0, cameraX);
+
+  if (finishOrder.length === NUM_LANES) {
+    gameRunning = false;
+    setTimeout(showFinishScreen, 600);
+  }
+  updateHud();
+}
+
+// ─── DRAW ─────────────────────────────────────────────────────────────────────
+function draw(now) {
+  const CW = canvas.width;
+  const CH = CANVAS_H;
+  ctx.clearRect(0, 0, CW, CH);
+
+  // Lanes
+  const laneColors = ['#111827','#0f172a','#111827','#0f172a'];
+  for (let i = 0; i < NUM_LANES; i++) {
+    ctx.fillStyle = laneColors[i];
+    ctx.fillRect(0, i * LANE_H, CW, LANE_H);
+  }
+
+  // Dividers
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < NUM_LANES; i++) {
+    ctx.beginPath(); ctx.moveTo(0, i * LANE_H); ctx.lineTo(CW, i * LANE_H); ctx.stroke();
+  }
+
+  // Center dashes
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 2; ctx.setLineDash([24, 16]);
+  for (let i = 0; i < NUM_LANES; i++) {
+    ctx.beginPath();
+    ctx.moveTo(0, i * LANE_H + LANE_H/2); ctx.lineTo(CW, i * LANE_H + LANE_H/2); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Hurdles
+  for (let h of _hurdles) {
+    const sx = h.x - cameraX;
+    if (sx < -20 || sx > CW + 20) continue;
+    for (let lane = 0; lane < NUM_LANES; lane++) {
+      const hBase = (lane + 1) * LANE_H - 10;
+      ctx.fillStyle = '#ef4444'; ctx.shadowColor = 'rgba(239,68,68,0.5)'; ctx.shadowBlur = 6;
+      ctx.fillRect(sx - HURDLE_W/2, hBase - HURDLE_H, HURDLE_W, HURDLE_H);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(sx - HURDLE_W/2 - 4, hBase - HURDLE_H, HURDLE_W + 8, 4);
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  // Finish line
+  const finSX = FINISH_X - cameraX;
+  if (finSX > -20 && finSX < CW + 80) {
+    const tile = 10, rows = Math.ceil(CH / tile);
+    for (let i = 0; i <= rows; i++) {
+      const w = i % 2 === 0;
+      ctx.fillStyle = w ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.5)';
+      ctx.fillRect(finSX, i * tile, 9, tile);
+      ctx.fillStyle = w ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.7)';
+      ctx.fillRect(finSX + 9, i * tile, 9, tile);
+    }
+    ctx.shadowColor = 'rgba(255,255,255,0.3)'; ctx.shadowBlur = 10;
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(finSX, 0); ctx.lineTo(finSX, CH); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.save();
+    ctx.font = '7px "Press Start 2P"'; ctx.fillStyle = '#facc15';
+    ctx.shadowColor = 'rgba(250,204,21,0.8)'; ctx.shadowBlur = 6;
+    ctx.translate(finSX + 22, CH / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('FINISH', -28, 0);
+    ctx.restore(); ctx.shadowBlur = 0;
+  }
+
+  // Racers
+  const emojiSz = Math.max(14, Math.floor(LANE_H * 0.38));
+  ctx.font = emojiSz + 'px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+  for (let r of racers) {
+    const sx = r.x - cameraX;
+    const base = r.lane * LANE_H + LANE_H * 0.62;
+    const ry   = base - r.jumpY;
+    const flash = (now - r.hitFlash) < 300;
+
+    if (!flash) {
+      ctx.globalAlpha = 0.22; ctx.filter = 'blur(3px)';
+      ctx.fillText('⬛', sx, base + 5);
+      ctx.filter = 'none'; ctx.globalAlpha = 1;
+    }
+
+    if (r === racers[playerIdx]) {
+      ctx.save();
+      ctx.shadowColor = '#facc15'; ctx.shadowBlur = 14;
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath(); ctx.arc(sx, ry, emojiSz * 0.72, 0, Math.PI*2);
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.restore();
+    }
+
+    if (flash) { ctx.filter = 'saturate(4)'; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(now * 0.04); }
+
+    const bounce = (!r.jumping && r.vx > 0.5) ? Math.sin(now * 0.015) * 2 : 0;
+    ctx.fillText(r.emoji, sx, ry + bounce);
+    ctx.filter = 'none'; ctx.globalAlpha = 1;
+
+    if (r.finished) {
+      ctx.font = Math.floor(emojiSz * 0.5) + 'px serif';
+      ctx.fillText('👑', sx + emojiSz * 0.5, ry - emojiSz * 0.7);
+      ctx.font = emojiSz + 'px serif';
+    }
+  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+}
+
+// ─── FINISH SCREEN ────────────────────────────────────────────────────────────
+function showFinishScreen() {
+  const player = racers[playerIdx];
+  const place  = finishOrder.indexOf(player) + 1;
+  document.getElementById('finishScreen').classList.remove('hidden');
+  document.getElementById('gameScreen').classList.add('hidden');
+
+  const headlines = {1:'🏆 YOU WIN!', 2:'SO CLOSE!', 3:'NICE TRY!', 4:'LAST PLACE!'};
+  const emojis    = {1:'🥇', 2:'🥈', 3:'🥉', 4:'😅'};
+  document.getElementById('finishHeadline').textContent = headlines[place];
+  document.getElementById('finishEmoji').textContent    = emojis[place];
+  document.getElementById('finishPlace').innerHTML =
+    place + '<span>' + suffix(place).toLowerCase() + '</span> Place';
+
+  const list = document.getElementById('resultsList');
+  list.innerHTML = '';
+  const medals = ['result-gold','result-silver','result-bronze',''];
+  finishOrder.forEach((r, i) => {
+    const row = document.createElement('div');
+    row.className = 'result-row';
+    const isP = r === racers[playerIdx];
+    row.innerHTML = `<span class="result-pos ${medals[i]}">${i+1}.</span><span class="result-emoji">${r.emoji}</span><span class="result-name ${isP?'result-player':''}">${isP?'YOU':'CPU'}</span><span class="${medals[i]}">${['🥇','🥈','🥉','4th'][i]}</span>`;
+    list.appendChild(row);
+  });
+}
+
+// ─── SCREENS ──────────────────────────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function refreshPreviewEmojis() {
+  const em = pickRandom(CREATURES, 4);
+  ['pe0','pe1','pe2','pe3'].forEach((id, i) => { document.getElementById(id).textContent = em[i]; });
+}
+
+// ─── CONTROLS ─────────────────────────────────────────────────────────────────
+document.getElementById('startBtn').addEventListener('click', () => {
+  showScreen('gameScreen'); startRace();
+});
+document.getElementById('playAgainBtn').addEventListener('click', () => {
+  showScreen('startScreen'); refreshPreviewEmojis();
+  if (animId) cancelAnimationFrame(animId);
+});
+
+const runBtn = document.getElementById('runBtn');
+let runTouchId = null;
+function pressRun()  { runPressed = true;  runBtn.classList.add('pressed'); }
+function releaseRun(){ runPressed = false; runTouchId = null; runBtn.classList.remove('pressed'); }
+
+runBtn.addEventListener('mousedown', pressRun);
+window.addEventListener('mouseup', releaseRun);
+runBtn.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (runTouchId === null) { runTouchId = e.changedTouches[0].identifier; pressRun(); }
+}, { passive: false });
+window.addEventListener('touchend', e => {
+  for (let t of e.changedTouches) if (t.identifier === runTouchId) releaseRun();
+});
+window.addEventListener('touchcancel', e => {
+  for (let t of e.changedTouches) if (t.identifier === runTouchId) releaseRun();
+});
+
+const jumpBtn = document.getElementById('jumpBtn');
+function pressJump() {
+  jumpQueued = true;
+  jumpBtn.classList.add('pressed');
+  setTimeout(() => jumpBtn.classList.remove('pressed'), 120);
+}
+jumpBtn.addEventListener('mousedown', pressJump);
+jumpBtn.addEventListener('touchstart', e => { e.preventDefault(); pressJump(); }, { passive: false });
+
+window.addEventListener('keydown', e => {
+  if (['Space','ArrowUp','KeyZ'].includes(e.code)) { e.preventDefault(); pressJump(); }
+  if (['ArrowRight','KeyX','KeyA'].includes(e.code)) pressRun();
+});
+window.addEventListener('keyup', e => {
+  if (['ArrowRight','KeyX','KeyA'].includes(e.code)) releaseRun();
+});
+
+// ─── BOOT ─────────────────────────────────────────────────────────────────────
+scaleApp();
+refreshPreviewEmojis();
+showScreen('startScreen');
+</script>
+</body>
+</html>
